@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
@@ -65,11 +66,14 @@ def configure_logging(log_dir: Optional[Path] = None) -> logging.Logger:
     )
     redactor = _SensitiveDataFilter()
 
-    console = logging.StreamHandler()
-    console.setLevel(logging.INFO)
-    console.setFormatter(formatter)
-    console.addFilter(redactor)
-    logger.addHandler(console)
+    # The windowed build has no console: sys.stderr is None there and a stream
+    # handler would raise on every record. The rotating file still gets them.
+    if sys.stderr is not None:
+        console = logging.StreamHandler()
+        console.setLevel(logging.INFO)
+        console.setFormatter(formatter)
+        console.addFilter(redactor)
+        logger.addHandler(console)
 
     try:
         target_dir = Path(log_dir) if log_dir else _default_log_directory()

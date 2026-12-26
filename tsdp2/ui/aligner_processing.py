@@ -33,8 +33,9 @@ class AlignmentExecution:
             print(f'Normalize: {self.normalize_enabled} mode={self.normalize_mode}', flush=True)
             print(f'PSF match: {self.psf_match_enabled}', flush=True)
             print(f'Keep full reference canvas: {self.keep_reference_canvas}', flush=True)
+            print(f'Lock onto: {self.align_frame}', flush=True)
             print('', flush=True)
-            out_folder, saved, log_path = align_crop_many(reference_path=self.ref, reference_name=self.ref_name, items=self.items, out_base_dir=self.job_paths, normalize_enabled=self.normalize_enabled, normalize_mode=self.normalize_mode, psf_match_enabled=self.psf_match_enabled, keep_reference_canvas=self.keep_reference_canvas, progress_cb=self.progress_cb, cancel_cb=self.tab._is_cancelled, generate_diagnostics=self.generate_diagnostics)
+            out_folder, saved, log_path = align_crop_many(reference_path=self.ref, reference_name=self.ref_name, items=self.items, out_base_dir=self.job_paths, normalize_enabled=self.normalize_enabled, normalize_mode=self.normalize_mode, psf_match_enabled=self.psf_match_enabled, keep_reference_canvas=self.keep_reference_canvas, progress_cb=self.progress_cb, cancel_cb=self.tab._is_cancelled, generate_diagnostics=self.generate_diagnostics, align_frame=self.align_frame)
             self.prog_q.put(('DONE', out_folder, saved, log_path))
         except EXPECTED_OPERATION_ERRORS:
             self.prog_q.put(('FAIL', traceback.format_exc()))
@@ -225,7 +226,7 @@ class AlignerProcessingMixin:
         for source_file in [ref] + [item['path'] for item in items]:
             if source_file not in job_manifest.source_files:
                 job_manifest.source_files.append(source_file)
-        job_manifest.settings.update({'normalize_enabled': bool(self.normalize_enabled.get()), 'normalize_mode': str(self.normalize_mode.get()), 'psf_match_enabled': bool(self.psf_match_enabled.get()), 'keep_reference_canvas': bool(self.keep_reference_canvas.get()), 'generate_diagnostics': generate_diagnostics, 'retain_intermediates': retain_intermediates})
+        job_manifest.settings.update({'normalize_enabled': bool(self.normalize_enabled.get()), 'normalize_mode': str(self.normalize_mode.get()), 'psf_match_enabled': bool(self.psf_match_enabled.get()), 'keep_reference_canvas': bool(self.keep_reference_canvas.get()), 'align_frame': normalise_align_frame(self.align_frame.get()), 'generate_diagnostics': generate_diagnostics, 'retain_intermediates': retain_intermediates})
         try:
             job_manifest.save()
         except OSError as exc:
@@ -236,6 +237,7 @@ class AlignerProcessingMixin:
         normalize_mode = str(self.normalize_mode.get())
         psf_match_enabled = bool(self.psf_match_enabled.get())
         keep_reference_canvas = bool(self.keep_reference_canvas.get())
+        align_frame = normalise_align_frame(self.align_frame.get())
         if keep_reference_canvas and psf_match_enabled:
             psf_match_enabled = False
             self.psf_match_enabled.set(False)
@@ -268,7 +270,7 @@ class AlignerProcessingMixin:
                 print(f'[Direct align Telegram start failed] {exc}', flush=True)
         prog_q = queue.Queue()
         self._align_running = True
-        execution = AlignmentExecution(self, direct_dashboard=direct_dashboard, direct_tg=direct_tg, generate_diagnostics=generate_diagnostics, items=items, job_manifest=job_manifest, job_paths=job_paths, keep_reference_canvas=keep_reference_canvas, normalize_enabled=normalize_enabled, normalize_mode=normalize_mode, prog_q=prog_q, psf_match_enabled=psf_match_enabled, ref=ref, ref_name=ref_name, retain_intermediates=retain_intermediates)
+        execution = AlignmentExecution(self, align_frame=align_frame, direct_dashboard=direct_dashboard, direct_tg=direct_tg, generate_diagnostics=generate_diagnostics, items=items, job_manifest=job_manifest, job_paths=job_paths, keep_reference_canvas=keep_reference_canvas, normalize_enabled=normalize_enabled, normalize_mode=normalize_mode, prog_q=prog_q, psf_match_enabled=psf_match_enabled, ref=ref, ref_name=ref_name, retain_intermediates=retain_intermediates)
         threading.Thread(target=execution.worker, daemon=True).start()
         execution.run_start = time.time()
         execution.last_msg = ['Starting…']

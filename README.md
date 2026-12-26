@@ -22,6 +22,8 @@ python TSDP2.py
 
 The normal workflow is Download & Process -> Mosaic -> Align & Composite. Recovery can resume or repair interrupted disk-backed mosaic work. Large reprojections use float32 memmaps, resource-adaptive workers, disk preflight checks, chunked calculations, and cancellation checks rather than forcing complete detector frames into RAM.
 
+For JWST planets, moons, and comets, use Download -> Unzip -> WCS Align: the Align tab's **Lock onto: Auto** keeps the tracked target fixed across filters and visits while the stars drift. Mosaic modes still combine tiles on the sky and are not suited to multi-visit moving targets.
+
 ## Resource planning
 
 Before a mosaic starts, TSDP shows estimated peak working memory, final-product size, scratch-disk use, and free space. Disk-backed Turbo worker counts are not limited to three: they adapt to the requested value, tile count, CPU threads, geometry, and currently available RAM.

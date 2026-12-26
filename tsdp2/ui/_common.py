@@ -11,6 +11,7 @@ from tsdp2.astronomy.fits_io import *
 from tsdp2.astronomy.reference import *
 from tsdp2.astronomy.normalization import *
 from tsdp2.astronomy.alignment import *
+from tsdp2.astronomy.moving_target import *
 from tsdp2.astronomy.previews import *
 from tsdp2.astronomy.coverage import *
 from tsdp2.astronomy.regions import *

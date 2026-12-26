@@ -4,6 +4,7 @@ from tsdp2._deps import *
 from tsdp2.logging_config import LOGGER
 from tsdp2.astronomy.coverage import _load_mosaic_2d_and_header
 from tsdp2.astronomy.fits_io import bbox_from_mask, crop_with_wcs, load_2d_and_header
+from tsdp2.astronomy.moving_target import ALIGN_FRAME_AUTO, lock_header_to_track, resolve_target_tracks
 from tsdp2.astronomy.normalization import _build_common_overlap_mask, _finite_fraction_blockwise, _has_reference_overlap, _sampled_normalization_scale, _scale_finite_inplace, _write_uint8_mask_fits, normalize_to_reference, psf_match_to_worst
 from tsdp2.astronomy.reference import write_log
 from tsdp2.output_paths import JobPaths, safe_filename
@@ -182,8 +183,11 @@ def _wcs_same_pixel_grid(ref_hdr, mov_hdr, ref_shape, mov_shape, tol_pix=0.05):
         return False, None, f"WCS check failed: {exc}"
 
 
-def wcs_alignment_check_paths(reference_path, moving_items, tol_pix=0.05):
+def wcs_alignment_check_paths(reference_path, moving_items, tol_pix=0.05,
+                              align_frame=ALIGN_FRAME_AUTO):
     """Check selected aligner inputs and report which files can skip reprojection."""
+    ref_track, tracks, _note = resolve_target_tracks(
+        reference_path, moving_items, align_frame)
     try:
         try:
             ref_data, ref_hdr = _load_mosaic_2d_and_header(reference_path)
@@ -198,7 +202,7 @@ def wcs_alignment_check_paths(reference_path, moving_items, tol_pix=0.05):
         raise RuntimeError(f"Could not read reference WCS: {exc}")
 
     rows = []
-    for it in moving_items:
+    for index, it in enumerate(moving_items):
         p = it.get("path", "")
         nm = it.get("name", os.path.basename(p) or "moving")
         try:
@@ -206,6 +210,9 @@ def wcs_alignment_check_paths(reference_path, moving_items, tol_pix=0.05):
                 mov_data, mov_hdr = _load_mosaic_2d_and_header(p)
             except EXPECTED_OPERATION_ERRORS:
                 mov_data, mov_hdr = load_2d_and_header(p, preserve_nan=True)
+            if ref_track is not None:
+                mov_hdr, _offset = lock_header_to_track(
+                    mov_hdr, tracks[index], ref_track)
             same, max_err, reason = _wcs_same_pixel_grid(ref_hdr, mov_hdr, ref_shape, mov_data.shape, tol_pix=tol_pix)
             try:
                 del mov_data
@@ -223,8 +230,13 @@ def align_crop_many(reference_path: str, reference_name: str,
                     psf_match_enabled: bool,
                     keep_reference_canvas: bool = False,
                     progress_cb=None, cancel_cb=None,
-                    generate_diagnostics: bool = True):
+                    generate_diagnostics: bool = True,
+                    align_frame: str = ALIGN_FRAME_AUTO):
     """Align inputs on the reference WCS using blockwise disk-backed arrays.
+
+    ``align_frame`` selects what stays fixed: the background sky, or a moving
+    Solar System target tracked in the FITS headers. Auto locks onto the target
+    when every input tracks the same one.
 
     Peak memory is proportional to one image plane plus processing blocks; any
     reprojected full-frame arrays remain float32 memmaps on disk. Passing a
@@ -252,6 +264,9 @@ def align_crop_many(reference_path: str, reference_name: str,
         "Alignment canvas: full reference with partial overlays"
         if keep_reference_canvas else
         "Alignment canvas: common-overlap crop")
+    ref_track, tracks, frame_note = resolve_target_tracks(
+        reference_path, items, align_frame)
+    log_lines.append(frame_note)
     log_lines.append("")
 
     # Use the same coverage-mask-aware loader as mosaic so grey no-data
@@ -272,7 +287,7 @@ def align_crop_many(reference_path: str, reference_name: str,
         if cancel_cb and cancel_cb():
             raise RuntimeError("Cancelled by user.")
 
-    tick("Loaded reference")
+    tick(f"Loaded reference ({frame_note})")
 
     reproj_data = {}
     footprints = {}
@@ -285,11 +300,19 @@ def align_crop_many(reference_path: str, reference_name: str,
             out_dir, f"_align_tmp_{int(time.time())}")
     _align_tmp_files = []
 
-    for it in items:
+    for index, it in enumerate(items):
         try:
             mov_data, mov_hdr = _load_mosaic_2d_and_header(it["path"])
         except EXPECTED_OPERATION_ERRORS:
             mov_data, mov_hdr = load_2d_and_header(it["path"], preserve_nan=True)
+
+        if ref_track is not None:
+            mov_hdr, offset = lock_header_to_track(
+                mov_hdr, tracks[index], ref_track)
+            log_lines.append(
+                f"Target lock {it['name']}: {ref_track.name} moved "
+                f"{offset:.3f} arcsec against the sky, visit "
+                f"{tracks[index].visit or 'n/a'} {tracks[index].date}")
 
         same_wcs, wcs_err, wcs_reason = _wcs_same_pixel_grid(
             ref_hdr, mov_hdr, ref_data.shape, mov_data.shape, tol_pix=0.05
@@ -338,7 +361,13 @@ def align_crop_many(reference_path: str, reference_name: str,
         if bbox is None:
             _release_alignment_memmaps(
                 reproj_data, footprints, _align_tmp_files, align_tmp_dir)
-            raise RuntimeError("No common overlap found. Frames may not overlap.")
+            hint = ""
+            if ref_track is None and resolve_target_tracks(
+                    reference_path, items)[0] is not None:
+                hint = (" These files track a moving target: set 'Lock onto' "
+                        "to Auto or Moving target instead of Stars.")
+            raise RuntimeError(
+                "No common overlap found. Frames may not overlap." + hint)
 
     y0, y1, x0, x1 = bbox
     log_lines.append(f"Crop bbox: y0={y0} y1={y1} x0={x0} x1={x1}")
@@ -352,6 +381,11 @@ def align_crop_many(reference_path: str, reference_name: str,
         new_hdr["REFCANV"] = (
             bool(keep_reference_canvas),
             "Reference canvas retained at full size")
+        new_hdr["ALNFRAME"] = (
+            "SKY" if ref_track is None else "TARGET",
+            "Frame held fixed during alignment")
+        if ref_track is not None:
+            new_hdr["ALNTARG"] = (ref_track.name, "Moving target aligned on")
     except EXPECTED_OPERATION_ERRORS:
         LOGGER.debug("Best-effort operation failed", exc_info=True)
 

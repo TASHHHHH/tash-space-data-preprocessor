@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add planet-locked alignment for moving Solar System targets. The new "Lock onto" option in the Align tab defaults to Auto: when every input tracks the same target (JWST `TARGTYPE=MOVING`), frames are registered on its tracked position (`MT_AVRA`/`MT_AVDEC`) and the stars are left to drift. All other data still aligns on the sky. Works on saturated planets, because no disk pixels are needed.
+- Keep one layer per visit for moving targets in Download -> Unzip -> WCS Align (`F070W_o002`, `F070W_o004`) instead of silently mixing epochs, which failed with "No common overlap found".
+- Record the alignment frame in the FITS header (`ALNFRAME`, `ALNTARG`), job manifest and alignment log.
+- Stop the windowed build from printing "Logging error" tracebacks when it has no console, and stop reporting align-only inputs as products outside the job folder.
+
 ## 3.2.7
 
 - Fix the Import MAST CSV window opening empty: it failed while building its Products list, so no observation rows could be chosen. All CSV rows are listed and preselected again.

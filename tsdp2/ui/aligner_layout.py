@@ -17,6 +17,7 @@ class AlignerLayoutMixin:
         self.normalize_mode = tk.StringVar(value="median")
         self.psf_match_enabled = tk.BooleanVar(value=False)
         self.keep_reference_canvas = tk.BooleanVar(value=False)
+        self.align_frame = tk.StringVar(value=ALIGN_FRAME_AUTO)
         self.generate_diagnostics = tk.BooleanVar(value=True)
         self.retain_intermediates = tk.BooleanVar(value=False)
 
@@ -178,6 +179,17 @@ class AlignerLayoutMixin:
             text="Euclid stays full-size; Hubble is WCS-aligned with NaN outside its footprint.",
             foreground="#666",
         ).grid(row=1, column=3, sticky="w", padx=16, pady=4)
+
+        ttk.Label(opt, text="Lock onto:").grid(row=2, column=0, sticky="w", padx=6, pady=4)
+        ttk.Combobox(
+            opt, values=ALIGN_FRAMES, textvariable=self.align_frame,
+            width=24, state="readonly",
+        ).grid(row=2, column=1, columnspan=2, sticky="w", padx=6, pady=4)
+        ttk.Label(
+            opt,
+            text="Auto keeps a tracked planet fixed (stars drift); everything else aligns on the stars.",
+            foreground="#666",
+        ).grid(row=2, column=3, sticky="w", padx=16, pady=4)
 
         out_frame = ttk.Frame(root)
         out_frame.grid(row=9, column=0, columnspan=4, sticky="w")

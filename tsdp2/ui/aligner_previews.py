@@ -170,7 +170,8 @@ class AlignerPreviewMixin:
         self.status.config(text="Checking WCS grids...")
         self.update_idletasks()
         try:
-            rows = wcs_alignment_check_paths(ref, items, tol_pix=0.05)
+            rows = wcs_alignment_check_paths(
+                ref, items, tol_pix=0.05, align_frame=self.align_frame.get())
         except EXPECTED_OPERATION_ERRORS as exc:
             self.status.config(text="WCS check failed")
             messagebox.showerror("WCS check failed", str(exc))

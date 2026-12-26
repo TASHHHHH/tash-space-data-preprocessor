@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from tsdp2._deps import *
+from tsdp2.astronomy.moving_target import ALIGN_FRAME_AUTO, normalise_align_frame
 from tsdp2.config import load_settings, save_settings
 from tsdp2.logging_config import LOGGER
 
@@ -122,6 +123,7 @@ class SettingsStateMixin:
                 ("align_normalize_mode", aligner.normalize_mode),
             ):
                 assign(key, variable, str)
+            assign("align_frame", aligner.align_frame, normalise_align_frame)
             for key, variable in (
                 ("align_normalize", aligner.normalize_enabled),
                 ("align_psf_match", aligner.psf_match_enabled),
@@ -204,6 +206,7 @@ class SettingsStateMixin:
                     "align_stretch_mode": str(aligner.stretch_mode.get()),
                     "align_normalize": bool(aligner.normalize_enabled.get()),
                     "align_normalize_mode": str(aligner.normalize_mode.get()),
+                    "align_frame": normalise_align_frame(aligner.align_frame.get()),
                     "align_psf_match": bool(aligner.psf_match_enabled.get()),
                     "align_keep_reference_canvas": bool(
                         aligner.keep_reference_canvas.get()
@@ -284,6 +287,7 @@ class SettingsStateMixin:
             aligner.normalize_mode.set("median")
             aligner.psf_match_enabled.set(False)
             aligner.keep_reference_canvas.set(False)
+            aligner.align_frame.set(ALIGN_FRAME_AUTO)
             aligner.generate_diagnostics.set(True)
             aligner.retain_intermediates.set(False)
 

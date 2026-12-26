@@ -4,6 +4,7 @@ from tsdp2._deps import *
 from tsdp2.logging_config import LOGGER
 from tsdp2.astronomy.mosaic_inputs import _prefer_drc_over_drz, group_fits_by_filter
 from tsdp2.astronomy.mosaicking import mosaic_filter_group
+from tsdp2.astronomy.moving_target import split_moving_target_visits
 from tsdp2.astronomy.reference import choose_best_reference
 from tsdp2.astronomy.regions import _mosaic_filter_scale
 from tsdp2.config import _safe_int
@@ -93,6 +94,10 @@ class PipelineRunner(threading.Thread):
                         str(code) for code in sorted(groups)]
                 mosaic_paths = kw.get("mosaic_paths") or {}
                 for product in mosaic_paths.values():
+                    # Align-only handoffs pass the user's own input files,
+                    # which are sources rather than products of this job.
+                    if os.fspath(product) in self.manifest.source_files:
+                        continue
                     try:
                         self.manifest.record_product("final", product)
                     except ValueError:
@@ -359,6 +364,8 @@ class PipelineRunner(threading.Thread):
             if not groups:
                 self.send("error", message="No recognisable FITS filter groups found for alignment.")
                 return
+            # One layer per visit: a moving target sits on different sky each time.
+            groups = split_moving_target_visits(groups)
             best = {}
             for fcode, gpaths in groups.items():
                 if len(gpaths) == 1:
